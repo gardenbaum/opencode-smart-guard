@@ -66,7 +66,8 @@ All knobs are environment variables:
 | Variable                          | Default                  | Description                                   |
 | --------------------------------- | ------------------------ | --------------------------------------------- |
 | `OPENCODE_SMART_GUARD`            | `1` (enabled)            | Set to `0` to disable the plugin              |
-| `OPENCODE_SMART_GUARD_MODEL`      | first available provider | `providerID/modelID` override for the judge   |
+| `OPENCODE_SMART_GUARD_MODEL`      | auto (smallest available) | `providerID/modelID` override for the judge — warns on stderr if it doesn't match a configured model |
+| `OPENCODE_SMART_GUARD_PREFER`     | `haiku,mini,nano,flash,small,lite` | Comma-separated tier keywords, lowest-index wins. Set to `""` to disable tier picking and fall back to the configured default |
 | `OPENCODE_SMART_GUARD_TIMEOUT`    | `8000` ms                | LLM call timeout                              |
 | `OPENCODE_SMART_GUARD_CACHE_TTL`  | `300000` ms (5 min)      | Cache entry lifetime                          |
 | `OPENCODE_SMART_GUARD_FAIL`       | `block`                  | `block` or `allow` on LLM failure             |

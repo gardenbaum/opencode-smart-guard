@@ -111,47 +111,110 @@ const FALLBACK_MODEL: { providerID: string; modelID: string } = {
   modelID: "claude-3-5-haiku-20241022",
 }
 
+const DEFAULT_TIER_HINTS = ["haiku", "mini", "nano", "flash", "small", "lite"]
+
 let resolvedModelCache: { providerID: string; modelID: string } | null = null
 let modelResolveInFlight: Promise<{ providerID: string; modelID: string }> | null = null
+
+function getTierHints(): string[] {
+  const raw = process.env.OPENCODE_SMART_GUARD_PREFER
+  if (raw == null) return [...DEFAULT_TIER_HINTS]
+  return raw
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+}
+
+function tierScore(modelID: string, hints: string[]): number {
+  const lower = modelID.toLowerCase()
+  for (let i = 0; i < hints.length; i++) {
+    if (lower.includes(hints[i])) return i
+  }
+  return Number.POSITIVE_INFINITY
+}
+
+function parseOverride(
+  override: string,
+  providerList: { id: string; models?: { id: string }[] }[] | undefined
+): { providerID: string; modelID: string; valid: boolean | null } | null {
+  const idx = override.indexOf("/")
+  if (idx < 0) return null
+  const providerID = override.slice(0, idx).trim()
+  const modelID = override.slice(idx + 1).trim()
+  if (!providerID || !modelID) return null
+  if (!providerList) return { providerID, modelID, valid: null }
+  const p = providerList.find((x) => x.id === providerID)
+  const valid = !!p && !!p.models?.some((m) => m.id === modelID)
+  return { providerID, modelID, valid }
+}
 
 async function resolveModel(
   client: any,
   override?: string
 ): Promise<{ providerID: string; modelID: string }> {
   if (resolvedModelCache) return resolvedModelCache
-
-  if (override) {
-    const [providerID, modelID] = override.split("/")
-    if (providerID && modelID) {
-      resolvedModelCache = { providerID, modelID }
-      return resolvedModelCache
-    }
-  }
-
   if (modelResolveInFlight) return modelResolveInFlight
 
   modelResolveInFlight = (async () => {
+    const hints = getTierHints()
+
+    let providerList: { id: string; models?: { id: string }[] }[] | undefined
+    let defaults: Record<string, string> = {}
     try {
       const res = await withTimeout(client.config.providers(), 1500, { data: null } as any)
-      const data = res?.data
-      if (data) {
-        const defaults = data.default ?? {}
-        for (const provider of data.providers ?? []) {
-          const id = provider.id
-          if (!id) continue
-          const modelID = defaults[id] ?? provider.models?.[0]?.id
-          if (id && modelID) {
-            resolvedModelCache = { providerID: id, modelID }
-            return resolvedModelCache
-          }
+      providerList = res?.data?.providers
+      defaults = res?.data?.default ?? {}
+    } catch {}
+
+    if (override) {
+      const parsed = parseOverride(override, providerList)
+      if (parsed) {
+        if (parsed.valid === false) {
+          process.stderr.write(
+            `[smart-guard] WARNING: OPENCODE_SMART_GUARD_MODEL="${override}" does not match any configured provider/model — using it anyway. Set OPENCODE_SMART_GUARD_VERBOSE=1 for details.\n`,
+          )
         }
-        if (data.providers?.[0]?.id) {
-          const p = data.providers[0]
-          resolvedModelCache = { providerID: p.id, modelID: p.models?.[0]?.id ?? "default" }
+        resolvedModelCache = { providerID: parsed.providerID, modelID: parsed.modelID }
+        return resolvedModelCache
+      }
+      process.stderr.write(
+        `[smart-guard] WARNING: OPENCODE_SMART_GUARD_MODEL="${override}" is not in "providerID/modelID" form — falling back to auto-discovery.\n`,
+      )
+    }
+
+    type Cand = { providerID: string; modelID: string; score: number }
+    const all: Cand[] = []
+    for (const p of providerList ?? []) {
+      if (!p?.id) continue
+      for (const m of p.models ?? []) {
+        if (!m?.id) continue
+        all.push({
+          providerID: p.id,
+          modelID: m.id,
+          score: tierScore(m.id, hints),
+        })
+      }
+    }
+
+    if (all.length) {
+      const matched = all.filter((c) => Number.isFinite(c.score))
+      if (matched.length) {
+        matched.sort((a, b) => a.score - b.score || a.modelID.length - b.modelID.length)
+        const best = matched[0]
+        resolvedModelCache = { providerID: best.providerID, modelID: best.modelID }
+        return resolvedModelCache
+      }
+      for (const [pid, mid] of Object.entries(defaults)) {
+        if (all.some((c) => c.providerID === pid && c.modelID === mid)) {
+          resolvedModelCache = { providerID: pid, modelID: mid }
           return resolvedModelCache
         }
       }
-    } catch {}
+      const first = all[0]
+      resolvedModelCache = { providerID: first.providerID, modelID: first.modelID }
+      return resolvedModelCache
+    }
+
     resolvedModelCache = { ...FALLBACK_MODEL }
     return resolvedModelCache
   })()
