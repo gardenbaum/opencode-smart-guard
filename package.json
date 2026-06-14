@@ -1,0 +1,35 @@
+{
+  "name": "opencode-smart-guard",
+  "version": "0.1.0",
+  "description": "Smart LLM-evaluated permission gate for the opencode bash tool",
+  "type": "module",
+  "main": "./src/smart-guard.ts",
+  "exports": {
+    ".": "./src/smart-guard.ts"
+  },
+  "files": [
+    "src",
+    "commands",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "opencode",
+    "plugin",
+    "permission",
+    "security",
+    "claude-code"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@opencode-ai/plugin": "^1.0.0"
+  },
+  "devDependencies": {
+    "@opencode-ai/plugin": "^1.17.3",
+    "@types/node": "^25.0.0",
+    "typescript": "^5.5.0"
+  }
+}
