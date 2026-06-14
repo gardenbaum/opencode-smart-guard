@@ -36,7 +36,10 @@ Every `bash` tool call is classified through three tiers:
 2. **Fast block** — matches a hard-deny regex (`rm -rf /`, `mkfs`, `sudo`,
    `curl | sh`, force-push to `main`/`master`, …) → tool is blocked.
 3. **LLM judge** — anything ambiguous gets evaluated by a separate LLM
-   session (default: the smallest available model in your config). The LLM
+   session. The judge model is auto-discovered by scanning all configured
+   providers and picking the model whose ID contains the earliest keyword
+   from `OPENCODE_SMART_GUARD_PREFER`; ties keep the provider's own
+   `models[]` order. Override with `OPENCODE_SMART_GUARD_MODEL`. The LLM
    returns `{ verdict: "allow" | "block" | "ask", reason }`.
 4. **Cache** — verdicts are cached in-memory for 5 minutes keyed by exact
    command string. Repeated calls cost nothing.
@@ -67,7 +70,7 @@ All knobs are environment variables:
 | --------------------------------- | ------------------------ | --------------------------------------------- |
 | `OPENCODE_SMART_GUARD`            | `1` (enabled)            | Set to `0` to disable the plugin              |
 | `OPENCODE_SMART_GUARD_MODEL`      | auto (smallest available) | `providerID/modelID` override for the judge — warns on stderr if it doesn't match a configured model |
-| `OPENCODE_SMART_GUARD_PREFER`     | `haiku,mini,nano,flash,small,lite` | Comma-separated tier keywords, lowest-index wins. Set to `""` to disable tier picking and fall back to the configured default |
+| `OPENCODE_SMART_GUARD_PREFER`     | `haiku,mini,nano,flash,small,lite` | Comma-separated tier keywords matched as **case-insensitive substrings** against model IDs. Lowest-index match wins; within a tie, the provider's own `models[]` order is preserved. Set to `""` to disable tier picking and fall back to the configured `data.default` per provider. Custom hints should be picked carefully — `PREFER="gpt"` would match every GPT model. |
 | `OPENCODE_SMART_GUARD_TIMEOUT`    | `8000` ms                | LLM call timeout                              |
 | `OPENCODE_SMART_GUARD_CACHE_TTL`  | `300000` ms (5 min)      | Cache entry lifetime                          |
 | `OPENCODE_SMART_GUARD_FAIL`       | `block`                  | `block` or `allow` on LLM failure             |

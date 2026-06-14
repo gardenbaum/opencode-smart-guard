@@ -114,6 +114,10 @@ const FALLBACK_MODEL: { providerID: string; modelID: string } = {
 const DEFAULT_TIER_HINTS = ["haiku", "mini", "nano", "flash", "small", "lite"]
 
 let resolvedModelCache: { providerID: string; modelID: string } | null = null
+// The first caller's `override` is captured in the in-flight promise.
+// Concurrent or later callers with a different override share this resolution;
+// a config reload won't pick up a changed OPENCODE_SMART_GUARD_MODEL until
+// the next opencode session (and `resolvedModelCache` resets on process restart).
 let modelResolveInFlight: Promise<{ providerID: string; modelID: string }> | null = null
 
 function getTierHints(): string[] {
@@ -171,7 +175,7 @@ async function resolveModel(
       if (parsed) {
         if (parsed.valid === false) {
           process.stderr.write(
-            `[smart-guard] WARNING: OPENCODE_SMART_GUARD_MODEL="${override}" does not match any configured provider/model — using it anyway. Set OPENCODE_SMART_GUARD_VERBOSE=1 for details.\n`,
+            `[smart-guard] WARNING: OPENCODE_SMART_GUARD_MODEL="${override}" does not match any configured provider/model — using it anyway.\n`,
           )
         }
         resolvedModelCache = { providerID: parsed.providerID, modelID: parsed.modelID }
@@ -199,7 +203,7 @@ async function resolveModel(
     if (all.length) {
       const matched = all.filter((c) => Number.isFinite(c.score))
       if (matched.length) {
-        matched.sort((a, b) => a.score - b.score || a.modelID.length - b.modelID.length)
+        matched.sort((a, b) => a.score - b.score)
         const best = matched[0]
         resolvedModelCache = { providerID: best.providerID, modelID: best.modelID }
         return resolvedModelCache
