@@ -1,0 +1,59 @@
+name: Renovate
+
+# Runs Renovate for this repository only, as the GitHub App "gardenbaum-renovate".
+# Replaces the former central run that scanned all repositories at once.
+# Needs the repository variable RENOVATE_APP_CLIENT_ID and the repository secret
+# RENOVATE_APP_PRIVATE_KEY; the job is skipped until the variable is set.
+on:
+  workflow_dispatch:
+    inputs:
+      logLevel:
+        description: Log level
+        type: choice
+        default: info
+        options:
+          - info
+          - debug
+      dryRun:
+        description: Dry run (log only, no branches or PRs)
+        type: boolean
+        default: false
+  schedule:
+    # Times are UTC. Weekly run on Monday; start it by hand (Run workflow) whenever needed.
+    - cron: '0 3 * * 1'
+    # Second run so PRs opened in the first run are merged once CI is green.
+    - cron: '0 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renovate
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    if: vars.RENOVATE_APP_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Get app token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+
+      - name: Renovate
+        uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_ONBOARDING: 'false'
+          # Same identity as the former central run, so existing branches, PRs and the
+          # Dependency Dashboard are reused instead of duplicated.
+          RENOVATE_USERNAME: gardenbaum-renovate[bot]
+          RENOVATE_GIT_AUTHOR: gardenbaum-renovate[bot] <288156120+gardenbaum-renovate[bot]@users.noreply.github.com>
+          RENOVATE_DRY_RUN: ${{ inputs.dryRun && 'full' || 'null' }}
+          LOG_LEVEL: ${{ inputs.logLevel || 'info' }}
