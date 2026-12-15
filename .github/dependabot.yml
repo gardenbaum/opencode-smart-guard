@@ -1,0 +1,18 @@
+# Dependabot keeps dependencies up to date; replaces the former Renovate setup.
+# One grouped PR per ecosystem for minor and patch updates, single PRs for majors.
+# New releases wait 3 days (cooldown) before they are proposed; security updates do not wait.
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Zurich
+    cooldown:
+      default-days: 3
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
